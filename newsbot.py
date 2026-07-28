@@ -160,7 +160,8 @@ def calendar_for_day(target_date, source=None):
             when = dt.datetime.fromisoformat(e["date"])
         except Exception:
             continue
-        if when.date() == target_date:
+        # comparo por el dia en HORA DE CHILE (no el del feed en hora EE.UU.)
+        if to_local(when).date() == target_date:
             out.append((when, e))
     # PRIORIDAD: los eventos del pais prioritario (la Fed/USD) van primero;
     # dentro de cada grupo, por hora.
@@ -299,24 +300,39 @@ def _num(s):
         v *= 1_000_000
     return v
 
+RESULT_WINDOW_H = 6   # solo avisa datos cuya hora paso hace <= 6h (evita viejos)
+
+def _recent_passed_events(source=None):
+    """Eventos (pais configurado, impacto alto/medio) cuya hora YA PASO hace
+    poco. Robusto al cambio de fecha UTC/Chile: no filtra por 'hoy', asi que
+    NO se pierden los datos que salen de noche en Chile (clave para trading)."""
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    out = []
+    for e in (source if source is not None else fetch_calendar()):
+        if e.get("country") not in C.CALENDAR_COUNTRIES:
+            continue
+        if e.get("impact") not in ("High", "Medium"):
+            continue
+        try:
+            when = dt.datetime.fromisoformat(e["date"])
+        except Exception:
+            continue
+        if when.tzinfo is None:
+            continue
+        passado = (now_utc - when.astimezone(dt.timezone.utc)).total_seconds()
+        if 0 <= passado <= RESULT_WINDOW_H * 3600:
+            out.append((when, e))
+    out.sort(key=lambda x: x[0])
+    return out
+
 def check_calendar_results(send_fn):
     """Avisa el RESULTADO de eventos economicos apenas se publican (una vez).
     Devuelve cuantos avisos mando."""
-    today = dt.date.today()
     reported = _load_reported()
 
-    # eventos de hoy (con cache) cuya hora ya paso y aun no reportamos
-    pendientes = []
-    for when, e in calendar_for_day(today):
-        if _event_key(e) in reported:
-            continue
-        # hora del evento ya paso? (comparo en la misma zona del evento)
-        try:
-            if dt.datetime.now(when.tzinfo) < when:
-                continue   # aun no es la hora
-        except Exception:
-            continue
-        pendientes.append((when, e))
+    # eventos cuya hora ya paso hace poco y aun no reportamos
+    pendientes = [(w, e) for w, e in _recent_passed_events()
+                  if _event_key(e) not in reported]
 
     if not pendientes:
         return 0
@@ -818,10 +834,10 @@ def cmd_chatid():
 
 def build_report():
     """Arma el texto del informe matutino."""
-    today = dt.date.today()
+    today = today_local()
     yest = today - dt.timedelta(days=1)
     lines = [f"🗞️ <b>INFORME ECONÓMICO</b>",
-             f"<i>{today.strftime('%d/%m/%Y')}</i>",
+             f"<i>{today.strftime('%d/%m/%Y')} · hora de Chile</i>",
              DIV]
 
     # --- pulso del mercado + actividad del bot ---
@@ -837,12 +853,13 @@ def build_report():
 
     # --- lo agendado para HOY ---
     hoy = calendar_for_day(today)
-    lines.append("📅 <b>Agenda de hoy</b>")
+    lines.append("📅 <b>Agenda de hoy</b> <i>(hora Chile)</i>")
     if hoy:
         for when, e in hoy:
             flag = "🔴" if e["impact"] == "High" else "🟠"
             fc = f"  <i>(esp: {esc(str(e['forecast']))} · prev: {esc(str(e['previous']))})</i>" if e.get("forecast") else ""
-            lines.append(f"{flag} <b>{when.strftime('%H:%M')}</b> {esc(e['country'])} — {esc(e['title'])}{fc}")
+            hh = to_local(when).strftime('%H:%M')
+            lines.append(f"{flag} <b>{hh}</b> {esc(e['country'])} — {esc(e['title'])}{fc}")
     else:
         lines.append("<i>Sin eventos de alto/medio impacto hoy.</i>")
 
@@ -888,7 +905,7 @@ def build_report():
 
 def week_ahead_lines():
     """Lineas con los eventos de ALTO impacto de los proximos 7 dias."""
-    today = dt.date.today()
+    today = today_local()
     cal = fetch_calendar()
     out = []
     for i in range(7):
@@ -897,17 +914,38 @@ def week_ahead_lines():
                    if e.get("impact") == "High"]
         for when, e in eventos:
             nombre = day.strftime('%a %d/%m')
-            out.append(f"🔴 <b>{nombre}</b> {when.strftime('%H:%M')} "
+            hh = to_local(when).strftime('%H:%M')
+            out.append(f"🔴 <b>{nombre}</b> {hh} "
                        f"{esc(e['country'])} — {esc(e['title'])}")
     return out
 
-def local_now():
-    """Hora actual en la zona horaria configurada (ej. Chile)."""
+def _tz():
+    """Objeto de zona horaria de Chile (o None si no se puede)."""
     try:
         from zoneinfo import ZoneInfo
-        return dt.datetime.now(ZoneInfo(C.TIMEZONE))
+        return ZoneInfo(C.TIMEZONE)
     except Exception:
-        return dt.datetime.now()
+        return None
+
+def local_now():
+    """Hora actual en la zona horaria configurada (ej. Chile)."""
+    z = _tz()
+    return dt.datetime.now(z) if z else dt.datetime.now()
+
+def today_local():
+    """Fecha de HOY en Chile (no la del servidor, que en la nube es UTC)."""
+    return local_now().date()
+
+def to_local(when):
+    """Convierte un datetime (con zona) a hora de Chile para MOSTRARLO.
+    Asi el informe muestra la hora chilena, no la de EE.UU. del feed."""
+    z = _tz()
+    if z is None or when.tzinfo is None:
+        return when
+    try:
+        return when.astimezone(z)
+    except Exception:
+        return when
 
 def cmd_report():
     check_token()
