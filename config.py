@@ -29,8 +29,9 @@ ANTHROPIC_API_KEY = _pick("ANTHROPIC_API_KEY", _LOCAL_AI)
 AI_MODEL = "claude-haiku-4-5-20251001"
 
 # 3) Hora del informe diario (formato 24h) y tu zona horaria.
+#    8:20 = aviso previo, 10 min antes de los datos de EE.UU. (que salen 8:30).
 REPORT_HOUR = 8
-REPORT_MINUTE = 0
+REPORT_MINUTE = 20
 TIMEZONE = "America/Santiago"   # hora de Chile (ajusta solo el horario de verano)
 
 # 4) Cada cuantos minutos revisa noticias nuevas el vigilante (--watch).

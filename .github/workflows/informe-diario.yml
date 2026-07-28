@@ -2,9 +2,10 @@ name: Informe diario 9AM Chile
 
 on:
   schedule:
-    # Corre cada hora en punto (hora UTC). El bot decide con --gate si en
-    # Chile ya son las 9 AM; asi el horario de verano nunca lo descuadra.
-    - cron: "0 * * * *"
+    # Corre a los :20 de cada hora (UTC). El bot decide con --gate si en Chile
+    # ya son las 8:20; asi el horario de verano nunca lo descuadra.
+    # (GitHub Actions puede atrasarse unos minutos; el informe llega ~8:20.)
+    - cron: "20 * * * *"
   workflow_dispatch:   # boton para correrlo a mano desde GitHub
 
 jobs:

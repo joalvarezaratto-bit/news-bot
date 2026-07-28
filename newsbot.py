@@ -950,11 +950,14 @@ def to_local(when):
 def cmd_report():
     check_token()
     # --gate: solo envia si en tu zona horaria es la hora del informe.
-    # Se usa en la nube, donde el workflow corre cada hora.
+    # Se usa en la nube: el workflow corre a los :20 de cada hora; cuando en
+    # Chile es la hora del informe (y ya pasaron los REPORT_MINUTE), envia.
     if "--gate" in sys.argv:
-        h = local_now().hour
-        if h != C.REPORT_HOUR:
-            print(f"Aun no es la hora ({h}h en {C.TIMEZONE}, informe a las {C.REPORT_HOUR}h). No envio.")
+        ahora = local_now()
+        objetivo_min = getattr(C, "REPORT_MINUTE", 0)
+        if ahora.hour != C.REPORT_HOUR or ahora.minute < objetivo_min:
+            print(f"Aun no es la hora ({ahora.strftime('%H:%M')} en {C.TIMEZONE}, "
+                  f"informe a las {C.REPORT_HOUR:02d}:{objetivo_min:02d}). No envio.")
             return
     text = build_report()
     if send(text):
