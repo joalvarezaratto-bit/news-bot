@@ -722,6 +722,74 @@ def topic_icon(text):
     return "📰"
 
 
+# --------------------------- Impacto en Bitcoin ----------------------
+# Como PODRIA leer el mercado cripto cada tipo de noticia. Todo el bot es de
+# cripto, asi que cada alerta debe decir hacia donde empuja a BTC. Heuristica
+# por palabras del titular (no IA). Es orientativo, no garantia.
+_BTC_ALCISTA = [   # suelen empujar a BTC hacia ARRIBA
+    (("etf approval", "etf approv", "approves spot", "approve bitcoin", "etf inflow",
+      "etf inflows", "record inflow", "etf buying", "greenlight"),
+     "flujo institucional / adopción vía ETF"),
+    (("rate cut", "rate cuts", "cuts rates", "cut rates", "dovish",
+      "lower rates", "easing cycle", "rate cut bets"),
+     "tasas más bajas = más liquidez para el riesgo"),
+    (("inflation cools", "inflation eases", "cooler inflation", "cools",
+      "disinflation", "cpi falls", "softer inflation"),
+     "inflación cede = la Fed puede aflojar"),
+    (("stimulus", "quantitative easing", "liquidity injection", "money printing"),
+     "más liquidez = apetito por riesgo"),
+    (("adopts", "adoption", "buys bitcoin", "buys more bitcoin", "adds bitcoin",
+      "accumulat", "legal tender", "strategic reserve", "bitcoin reserve",
+      "treasury buys", "bitcoin purchase", "corporate bitcoin"),
+     "más demanda/adopción de BTC"),
+    (("weak dollar", "dollar falls", "dollar drops", "dollar weakens",
+      "dollar slides"), "dólar débil = BTC suele subir"),
+    (("halving",), "menos oferta nueva de BTC"),
+]
+_BTC_BAJISTA = [   # suelen presionar a BTC hacia ABAJO
+    (("rate hike", "rate hikes", "hikes rates", "raises rates", "raise rates",
+      "hawkish", "higher for longer", "keeps rates high"),
+     "tasas más altas = menos liquidez"),
+    (("inflation rises", "hotter inflation", "hot inflation", "cpi rises",
+      "sticky inflation", "inflation jumps", "reaccelerat", "hotter than expected"),
+     "inflación alta = la Fed aprieta"),
+    (("hack", "hacked", "exploit", "breach", "stolen", "drained"),
+     "riesgo/robo en cripto"),
+    (("ban", "crackdown", "lawsuit", "sues", "sec charges", "sec sues", "fraud",
+      "seized", "investigation", "indict"), "presión regulatoria"),
+    (("etf outflow", "etf outflows", "record outflow", "sell-off", "selloff",
+      "liquidation", "liquidations", "plunge", "capitulat"),
+     "salida de dinero / ventas"),
+    (("strong dollar", "dollar rises", "dollar surges", "dollar jumps",
+      "dollar strengthens"), "dólar fuerte = presión sobre BTC"),
+    (("boj hike", "boj raises", "yen surges", "yen jumps", "carry trade"),
+     "yen fuerte = se deshace el carry trade"),
+    (("default", "bankruptcy", "bankrupt", "insolven", "contagion"),
+     "riesgo de contagio financiero"),
+]
+
+def btc_impact(text):
+    """Como PODRIA afectar a BTC una noticia. Devuelve (emoji, etiqueta, motivo)
+    o None si no hay señal direccional clara. Usa limites de palabra para no
+    confundir (ej. 'ban' NO debe activar en 'bank')."""
+    t = (text or "").lower()
+    for claves, motivo in _BTC_ALCISTA:
+        if any(_kw_matches(k, t) for k in claves):
+            return ("🟢", "posible impulso ALCISTA", motivo)
+    for claves, motivo in _BTC_BAJISTA:
+        if any(_kw_matches(k, t) for k in claves):
+            return ("🔴", "posible presión BAJISTA", motivo)
+    return None
+
+def btc_impact_line(text):
+    """Linea lista para la alerta con el impacto en BTC. Siempre devuelve algo."""
+    imp = btc_impact(text)
+    if imp:
+        emoji, etiqueta, motivo = imp
+        return f"💥 <b>Impacto BTC:</b> {emoji} {etiqueta}\n     <i>{esc(motivo)}</i>"
+    return "💥 <b>Impacto BTC:</b> ⚪ sin dirección clara\n     <i>monitorear reacción del precio</i>"
+
+
 # --------------------------- Comandos --------------------------------
 def cmd_test():
     check_token()
@@ -794,6 +862,8 @@ def build_report():
     for it in collect_news():
         pts, hits = score_headline(it["title"])
         pts += it.get("base", 0)
+        if btc_impact(it["title"]):
+            pts += 2
         if pts > 0:
             ranked.append((pts, it["src"], it["title"], it["link"]))
     ranked.sort(key=lambda x: x[0], reverse=True)
@@ -801,8 +871,9 @@ def build_report():
         import translate
         for pts, src, title, link in ranked[:10]:
             title_es = translate.to_es(title)
-            ic = topic_icon(src + " " + title)
-            lines.append(f'{ic} <a href="{esc(link)}">{esc(title_es)}</a> <i>({esc(src)})</i>')
+            imp = btc_impact(src + " " + title)
+            senal = imp[0] if imp else "⚪"   # 🟢/🔴/⚪ impacto en BTC
+            lines.append(f'{senal} <a href="{esc(link)}">{esc(title_es)}</a> <i>({esc(src)})</i>')
     else:
         lines.append("<i>Nada relevante en los feeds ahora mismo.</i>")
 
@@ -987,6 +1058,10 @@ def cmd_once(verbose=True):
             seen.add(it["eid"])          # marcar visto aunque no se alerte
             pts, hits = score_headline(it["title"])
             pts += it.get("base", 0)
+            # BONUS: si la noticia tiene un impacto claro en BTC, sube su
+            # prioridad (asi lo relevante para cripto gana al ruido generico).
+            if btc_impact(it["title"]):
+                pts += 2
             if pts >= C.ALERT_THRESHOLD:
                 candidatos.append((pts, hits, it))
     except Exception as e:
@@ -1011,19 +1086,25 @@ def cmd_once(verbose=True):
     nuevos = 0
     for pts, hits, it in elegidos:
         try:
-            urg = "🔴 URGENTE" if pts >= 9 else "🟠 Relevante"
+            urg = "🔴 URGENTE" if pts >= 11 else "🟠 Relevante"
             icono = topic_icon(it["src"] + " " + it["title"])
             cuerpo = _build_body(it)     # ya viene con HTML escapado
             if not cuerpo:               # IA dijo que era irrelevante
                 continue
-            msg = (f"{icono} <b>{urg}</b>  ·  <i>{esc(it['src'])}</i>\n"
+            # encabezado + cuerpo
+            msg = (f"{icono} <b>{urg}</b>   <i>· {esc(it['src'])}</i>\n"
                    f"{DIV}\n"
-                   f"{cuerpo}\n")
-            if it.get("fuentes", 1) > 1:
-                msg += f"<i>📡 cubierto por {it['fuentes']} fuentes</i>\n"
+                   f"{cuerpo}\n"
+                   f"{DIV}\n")
+            # LO MAS IMPORTANTE: como afecta a BTC
+            msg += btc_impact_line(it["src"] + " " + it["title"] +
+                                   " " + it.get("summary", "")) + "\n"
+            # contexto: precio + fuentes
             pl = _price_line()
             if pl:
                 msg += f"{pl}\n"
+            if it.get("fuentes", 1) > 1:
+                msg += f"<i>📡 {it['fuentes']} fuentes lo cubren</i>\n"
             msg += f'🔗 <a href="{esc(it["link"])}">Leer noticia completa</a>'
             if send(msg):
                 nuevos += 1

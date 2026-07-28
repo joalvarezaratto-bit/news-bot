@@ -73,13 +73,13 @@ NEWS_FEEDS = {
 # Busquedas temáticas de Google Noticias (barren TODOS los medios por tema).
 # "when:1d" = solo de las ultimas 24h. Son las que capturan a Trump, la Fed, etc.
 GOOGLE_TOPICS = {
-    "Trump/mercados": "Trump economy OR tariffs OR trade when:1d",
-    "Fed/tasas":      "Federal Reserve interest rates OR inflation when:1d",
-    "Geopolitica":    "geopolitics OR war OR sanctions OR oil market when:1d",
-    "Cripto/regulacion": "bitcoin OR crypto SEC OR ETF OR regulation when:1d",
-    # --- Asia: se mueve de NOCHE en Chile (bolsas de Tokio, Shanghai, HK, Seul) ---
-    "Asia/mercados":  "China OR Japan OR Korea stock market OR economy when:1d",
-    "Bancos centrales Asia": "Bank of Japan OR PBOC OR yen OR yuan when:1d",
+    # --- NUCLEO: lo que mas mueve al cripto (prioridad) ---
+    "Bitcoin/cripto":  "bitcoin OR ethereum OR crypto ETF OR price OR SEC when:1d",
+    "Fed/tasas":       "Federal Reserve interest rates OR inflation OR CPI when:1d",
+    "Trump/mercados":  "Trump economy OR tariffs OR trade when:1d",
+    "Geopolitica":     "geopolitics OR war OR sanctions OR oil market when:1d",
+    # --- Asia: SECUNDARIO (una sola busqueda, bancos centrales que si mueven BTC) ---
+    "Asia/macro":      "Bank of Japan OR China economy OR yen when:1d",
 }
 # Las busquedas de Google ya vienen filtradas -> puntaje base pequeño.
 # (Bajo, para que NO pasen solas: deben ademas tener palabras fuertes.)
@@ -104,9 +104,8 @@ KW_MED = [
     "yield", "dollar", "euro", "gold", "oil", "stocks", "nasdaq", "s&p",
     "dow", "whale", "billion", "trillion", "iran", "russia", "opec",
     "tariff", "geopolit", "election", "debt",
-    # --- Asia (impacto medio: bolsas y monedas asiaticas) ---
-    "china", "japan", "korea", "yen", "yuan", "nikkei", "hang seng",
-    "shanghai", "kospi", "asia",
+    # --- Asia (SECUNDARIO: solo lo que de verdad mueve al cripto) ---
+    "japan", "yen", "yuan", "nikkei",
 ]
 
 # Umbral: si el titular suma este puntaje o mas, dispara ALERTA instantanea.
