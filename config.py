@@ -38,9 +38,10 @@ TIMEZONE = "America/Santiago"   # hora de Chile (ajusta solo el horario de veran
 WATCH_EVERY_MIN = 5
 
 # 4b) Horarios (hora de Chile) en que se envia el grafico tecnico 4h de BTC.
-#     El vigilante corre cada 5 min y dispara el grafico cuando el reloj
-#     entra en uno de estos horarios (una sola vez por horario y dia).
-CHART_TIMES = ["02:40", "08:30", "12:30", "16:40", "18:40", "22:40"]
+#     Cada 4h REALES, alineados ~5 min despues del cierre de cada vela 4h
+#     (cierres en Chile: 00, 04, 08, 12, 16, 20) -> el grafico refleja la vela
+#     recien cerrada. El vigilante dispara una sola vez por horario y dia.
+CHART_TIMES = ["00:05", "04:05", "08:05", "12:05", "16:05", "20:05"]
 
 # 5) Paises del calendario economico que te importan.
 #    PRIORIDAD: "USD" (la Fed) es SIEMPRE lo mas importante -> va primero.
