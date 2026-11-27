@@ -1,0 +1,25 @@
+name: Mantener activo
+
+# GitHub apaga las tareas programadas de un repositorio tras 60 días sin cambios
+# (los commits automáticos del bot no cuentan). Esta tarea las vuelve a activar
+# dos veces al mes, incluida ella misma, para que el bot no se detenga solo.
+on:
+  schedule:
+    - cron: "17 12 1,15 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  reactivar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reactivar todas las tareas programadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for id in $(gh api "repos/$REPO/actions/workflows" --jq '.workflows[].id'); do
+            gh api -X PUT "repos/$REPO/actions/workflows/$id/enable" && echo "activa: $id"
+          done
